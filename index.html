@@ -35,6 +35,7 @@
         .btn-success { background: #28a745; color: white; }
         .btn-danger { background: #dc3545; color: white; }
         .btn-warning { background: #ffc107; color: #333; }
+        .btn-info { background: #17a2b8; color: white; }
         .circle-mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #ddd; cursor: pointer; display: inline-block; transition: all 0.3s; }
         .circle-mark.unmarked { background: white; border-color: #ccc; }
         .circle-mark.marked { background: #dc3545; border-color: #dc3545; }
@@ -52,6 +53,12 @@
         .save-status { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 10px; margin-left: 10px; }
         .save-status.saved { background: #28a745; color: white; }
         .save-status.unsaved { background: #ffc107; color: #333; }
+        #syncDataText { width: 100%; height: 60px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 11px; font-family: monospace; resize: vertical; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); }
+        .modal.show { display: block; }
+        .modal-content { background-color: white; margin: 10% auto; padding: 20px; border-radius: 8px; width: 90%; max-width: 500px; }
+        .modal-close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .modal-close:hover { color: black; }
         
         @media (max-width: 768px) {
             body { padding: 10px; }
@@ -74,6 +81,7 @@
     <div class="tabs">
         <button class="tab-btn active" onclick="switchTab('query')">📋 查詢</button>
         <button class="tab-btn" onclick="switchTab('analysis')">📊 分析</button>
+        <button class="tab-btn" onclick="switchTab('sync')">🔄 同步</button>
     </div>
 
     <!-- 查詢頁籤 -->
@@ -152,6 +160,37 @@
             </div>
             <div class="chart-container">
                 <canvas id="seniorityChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- 同步頁籤 -->
+    <div id="sync" class="tab-content">
+        <div style="background: white; border-radius: 8px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.15);">
+            <h2 style="color: #667eea; margin-bottom: 20px;">📱 跨裝置數據同步</h2>
+            
+            <div style="margin-bottom: 20px;">
+                <h3 style="margin-bottom: 10px;">📤 導出數據</h3>
+                <p style="font-size: 12px; margin-bottom: 10px; color: #666;">在此設備上導出所有數據，然後在其他設備上導入</p>
+                <button class="btn btn-info" onclick="exportData()">📤 導出數據</button>
+            </div>
+
+            <div style="margin-bottom: 20px;">
+                <h3 style="margin-bottom: 10px;">📥 導入數據</h3>
+                <p style="font-size: 12px; margin-bottom: 10px; color: #666;">粘貼從其他設備導出的數據代碼</p>
+                <textarea id="syncDataText" placeholder="粘貼導出的數據代碼..."></textarea>
+                <button class="btn btn-info" onclick="importData()" style="margin-top: 10px;">📥 導入數據</button>
+            </div>
+
+            <div style="background: #f0f0f0; padding: 15px; border-radius: 4px;">
+                <h3 style="margin-bottom: 10px; color: #333;">💡 使用說明</h3>
+                <ul style="font-size: 12px; line-height: 1.6; color: #666;">
+                    <li>✅ 在<strong>桌機</strong>上點擊「📤 導出數據」</li>
+                    <li>✅ 複製生成的數據代碼</li>
+                    <li>✅ 在<strong>手機</strong>上打開此頁面，進入「🔄 同步」頁籤</li>
+                    <li>✅ 粘貼數據代碼到文本框中</li>
+                    <li>✅ 點擊「📥 導入數據」完成同步</li>
+                </ul>
             </div>
         </div>
     </div>
@@ -422,6 +461,42 @@ function addRow() {
     allData.push({empNo: '', name: '', dept: '', position: '', level: 'N0', startDate: '', seniority: '', changeDate: '', birthday: '', remarks: '', marked: false, deleted: false});
     markChanged();
     filter();
+}
+
+function exportData() {
+    const dataStr = btoa(encodeURIComponent(JSON.stringify(allData)));
+    const textArea = document.getElementById('syncDataText');
+    textArea.value = dataStr;
+    textArea.select();
+    document.execCommand('copy');
+    alert('✅ 數據已複製到剪貼板！\n\n在其他設備上粘貼此數據即可同步。');
+}
+
+function importData() {
+    const dataStr = document.getElementById('syncDataText').value.trim();
+    if(!dataStr) {
+        alert('⚠️ 請先粘貼數據代碼');
+        return;
+    }
+    try {
+        const decoded = decodeURIComponent(atob(dataStr));
+        const importedData = JSON.parse(decoded);
+        if(Array.isArray(importedData) && importedData.length > 0) {
+            if(confirm('確定要用導入的數據替換本設備上的所有數據嗎？')) {
+                allData = importedData;
+                localStorage.setItem('nurseData', JSON.stringify(allData));
+                filter();
+                stats();
+                analysisStats();
+                alert('✅ 數據已導入成功！');
+                document.getElementById('syncDataText').value = '';
+            }
+        } else {
+            alert('❌ 數據格式不正確');
+        }
+    } catch(e) {
+        alert('❌ 導入失敗：數據格式不正確或已損壞');
+    }
 }
 
 window.addEventListener('DOMContentLoaded', () => {
