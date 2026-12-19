@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>護理人員進階職級查詢系統 - 雲端版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 1800px; margin: 0 auto; }
+        .header {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 {
+            font-size: 28px;
+            color: #333;
+            font-weight: bold;
+        }
+        .sync-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 20px;
+            background: #f0f0f0;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        .sync-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ccc;
+        }
+        .sync-dot.online { background: #48bb78; }
+        .sync-dot.offline { background: #f56565; }
+        .sync-dot.syncing { background: #ed8936; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .stats-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px;
+            border-radius: 12px;
+            text-align: center;
+        }
+        .stat-label { font-size: 13px; opacity: 0.9; margin-bottom: 10px; }
+        .stat-value { font-size: 32px; font-weight: bold; }
+        
+        .controls {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+        }
+        .filter-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+        .filter-group { display: flex; flex-direction: column; }
+        .filter-group label { font-weight: 600; color: #333; margin-bottom: 6px; font-size: 13px; }
+        .filter-group select, .filter-group input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; }
+        .search-box { grid-column: 1 / -1; display: flex; gap: 10px; }
+        .search-box input { flex: 1; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; }
+
+        .btn { 
+            padding: 8px 16px; 
+            border: none; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            font-weight: 600; 
+            transition: all 0.3s; 
+            font-size: 13px;
+        }
+        .btn-primary { background: #667eea; color: white; }
+        .btn-primary:hover { background: #5568d3; }
+        .btn-success { background: #48bb78; color: white; }
+        .btn-danger { background: #f56565; color: white; }
+        .btn-inline { padding: 4px 12px; font-size: 12px; }
+
+        .table-container {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            overflow-x: auto;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th {
+            background: #667eea;
+            color: white;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            border-bottom: 2px solid #5568d3;
+        }
+        td { padding: 10px 12px; border-bottom: 1px solid #eee; }
+        tr:hover { background: #f9f9f9; }
+        input[type="text"], textarea, select { width: 100%; padding: 6px; border: 1px solid #ddd; border-radius: 4px; font-family: inherit; }
+        .mark-circle {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid #ddd;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: white;
+        }
+        .mark-circle.marked { background: #f56565; border-color: #f56565; }
+
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            position: relative;
+        }
+        .modal-close {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            padding: 8px 16px;
+            background: #f56565;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .tab-buttons { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-btn { padding: 10px 20px; background: #ddd; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+        .tab-btn.active { background: #667eea; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .stats-row { padding: 12px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .stats-label { font-weight: 600; }
+        .stats-value { background: #667eea; color: white; padding: 2px 10px; border-radius: 12px; font-size: 12px; }
+
+        .loading { text-align: center; padding: 40px; }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏥 護理人員進階職級查詢系統</h1>
+            <div class="sync-status">
+                <div class="sync-dot" id="syncDot"></div>
+                <span id="syncText">初始化中...</span>
+            </div>
+        </div>
+
+        <div class="stats-container">
+            <div class="stat-card">
+                <div class="stat-label">🏥 護理部人員</div>
+                <div class="stat-value" id="nursingCount">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">🏢 非護理部人員</div>
+                <div class="stat-value" id="nonNursingCount">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">📊 平均年資</div>
+                <div class="stat-value" id="avgSeniority">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">👥 總人數</div>
+                <div class="stat-value" id="totalCount">-</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label>🔍 所屬部位</label>
+                    <select id="deptFilter" onchange="filterData()"><option value="">全部部門</option></select>
+                </div>
+                <div class="filter-group">
+                    <label>📋 所屬職稱</label>
+                    <select id="positionFilter" onchange="filterData()"><option value="">全部職稱</option></select>
+                </div>
+                <div class="filter-group">
+                    <label>⭐ 進階職級</label>
+                    <select id="levelFilter" onchange="filterData()">
+                        <option value="">全部職級</option>
+                        <option value="N">N</option>
+                        <option value="N1">N1</option>
+                        <option value="N2">N2</option>
+                        <option value="N3">N3</option>
+                        <option value="N4">N4</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>📅 年資(年)</label>
+                    <select id="seniorityFilter" onchange="filterData()"><option value="">全部年資</option></select>
+                </div>
+            </div>
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="搜尋員工編號/姓名..." onkeyup="filterData()">
+                <button class="btn btn-primary" onclick="addRow()">➕ 新增</button>
+                <button class="btn btn-primary" onclick="sortTable()">↕️ 排序</button>
+                <button class="btn btn-primary" onclick="exportToCSV()">📥 匯出</button>
+                <button class="btn btn-primary" onclick="showStats()">📊 統計</button>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <div id="loadingDiv" class="loading"><div class="spinner"></div><p>載入資料中...</p></div>
+            <table id="dataTable" style="display: none;">
+                <thead>
+                    <tr>
+                        <th>編號</th><th>姓名</th><th>部門</th><th>職稱</th><th>職級</th><th>標記</th>
+                        <th>到職日期</th><th>年資</th><th>異動日期</th><th>報告類型</th><th>生日</th><th>備註</th><th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+            <p id="emptyMsg" style="text-align: center; padding: 20px; color: #999; display: none;">無資料</p>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js"></script>
+
+    <script>
+        // ===== Firebase 初始化 =====
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT.firebaseio.com",
+            projectId: "YOUR_PROJECT",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        let db;
+        let allData = [];
+        let filteredData = [];
+        let isOnline = false;
+        let isSyncing = false;
+
+        // 初始化 Firebase
+        function initFirebase() {
+            try {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+                console.log("✅ Firebase 已初始化");
+                loadDataFromFirebase();
+            } catch (error) {
+                console.error("❌ Firebase 初始化失敗:", error);
+                showOfflineMode();
+            }
+        }
+
+        // 從 Firebase 加載資料
+        function loadDataFromFirebase() {
+            updateSyncStatus('syncing');
+            
+            db.ref('personnel').on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    allData = Object.values(data);
+                    console.log("✅ 已同步 " + allData.length + " 筆資料");
+                } else {
+                    allData = [];
+                }
+                
+                populateSelects();
+                updateStats();
+                filterData();
+                updateSyncStatus('online');
+                
+                document.getElementById('loadingDiv').style.display = 'none';
+                document.getElementById('dataTable').style.display = 'table';
+            }, (error) => {
+                console.error("❌ 加載失敗:", error);
+                showOfflineMode();
+            });
+
+            // 監聽網路狀態
+            db.ref('.info/connected').on('value', (snapshot) => {
+                if (snapshot.val()) {
+                    isOnline = true;
+                    updateSyncStatus('online');
+                } else {
+                    isOnline = false;
+                    updateSyncStatus('offline');
+                }
+            });
+        }
+
+        // 離線模式
+        function showOfflineMode() {
+            console.warn("⚠️ 無法連接 Firebase，使用離線模式");
+            updateSyncStatus('offline');
+            
+            // 嘗試從本機儲存加載
+            const cached = localStorage.getItem('nursingData');
+            if (cached) {
+                allData = JSON.parse(cached);
+                console.log("✅ 已加載快取資料 (" + allData.length + " 筆)");
+            } else {
+                allData = [];
+            }
+            
+            populateSelects();
+            updateStats();
+            filterData();
+            
+            document.getElementById('loadingDiv').style.display = 'none';
+            document.getElementById('dataTable').style.display = 'table';
+        }
+
+        // 同步狀態指示器
+        function updateSyncStatus(status) {
+            const dot = document.getElementById('syncDot');
+            const text = document.getElementById('syncText');
+            
+            dot.className = 'sync-dot';
+            if (status === 'online') {
+                dot.classList.add('online');
+                text.textContent = '✅ 已連線';
+            } else if (status === 'offline') {
+                dot.classList.add('offline');
+                text.textContent = '❌ 離線模式';
+            } else if (status === 'syncing') {
+                dot.classList.add('syncing');
+                text.textContent = '🔄 同步中...';
+            }
+        }
+
+        // 儲存到 Firebase
+        function saveToFirebase() {
+            if (!isOnline || !db) return;
+            
+            updateSyncStatus('syncing');
+            const dataObj = {};
+            allData.forEach((item, idx) => {
+                dataObj[item.id || idx] = item;
+            });
+            
+            db.ref('personnel').set(dataObj, (error) => {
+                if (error) {
+                    console.error("❌ 儲存失敗:", error);
+                    updateSyncStatus('offline');
+                } else {
+                    console.log("✅ 已同步到 Firebase");
+                    updateSyncStatus('online');
+                }
+            });
+            
+            // 同時儲存到本機
+            localStorage.setItem('nursingData', JSON.stringify(allData));
+        }
+
+        // ===== UI 功能 =====
+        function updateStats() {
+            const active = allData.filter(d => !d.deleted);
+            const nursing = active.filter(d => d.dept && d.dept.includes('護')).length;
+            const nonNursing = active.length - nursing;
+            
+            const seniorities = active.map(d => {
+                const val = d.seniority ? parseInt(d.seniority) : 0;
+                return val;
+            }).filter(v => v > 0);
+            const avgSen = seniorities.length > 0 ? (seniorities.reduce((a, b) => a + b) / seniorities.length).toFixed(1) : '0';
+            
+            document.getElementById('nursingCount').textContent = nursing;
+            document.getElementById('nonNursingCount').textContent = nonNursing;
+            document.getElementById('avgSeniority').textContent = avgSen;
+            document.getElementById('totalCount').textContent = active.length;
+        }
+
+        function populateSelects() {
+            const depts = [...new Set(allData.map(d => d.dept).filter(d => d))].sort();
+            const positions = [...new Set(allData.map(d => d.position).filter(d => d))].sort();
+            const seniorities = [...new Set(allData.map(d => d.seniority).filter(d => d))].sort();
+
+            const deptSelect = document.getElementById('deptFilter');
+            const posSelect = document.getElementById('positionFilter');
+            const senSelect = document.getElementById('seniorityFilter');
+
+            depts.forEach(d => {
+                if (!deptSelect.querySelector(`option[value="${d}"]`)) {
+                    const opt = document.createElement('option');
+                    opt.value = d;
+                    opt.textContent = d;
+                    deptSelect.appendChild(opt);
+                }
+            });
+
+            positions.forEach(p => {
+                if (!posSelect.querySelector(`option[value="${p}"]`)) {
+                    const opt = document.createElement('option');
+                    opt.value = p;
+                    opt.textContent = p;
+                    posSelect.appendChild(opt);
+                }
+            });
+
+            seniorities.forEach(s => {
+                if (!senSelect.querySelector(`option[value="${s}"]`)) {
+                    const opt = document.createElement('option');
+                    opt.value = s;
+                    opt.textContent = s;
+                    senSelect.appendChild(opt);
+                }
+            });
+        }
+
+        function filterData() {
+            const deptVal = document.getElementById('deptFilter').value;
+            const posVal = document.getElementById('positionFilter').value;
+            const levelVal = document.getElementById('levelFilter').value;
+            const senVal = document.getElementById('seniorityFilter').value;
+            const searchVal = document.getElementById('searchInput').value.toLowerCase();
+
+            filteredData = allData.filter(row => {
+                if (row.deleted) return false;
+                if (deptVal && row.dept !== deptVal) return false;
+                if (posVal && row.position !== posVal) return false;
+                if (levelVal && row.level !== levelVal) return false;
+                if (senVal && row.seniority !== senVal) return false;
+                if (searchVal && !row.empNo.toLowerCase().includes(searchVal) && !row.name.toLowerCase().includes(searchVal)) return false;
+                return true;
+            });
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            const emptyMsg = document.getElementById('emptyMsg');
+            
+            if (filteredData.length === 0) {
+                tbody.innerHTML = '';
+                emptyMsg.style.display = 'block';
+                return;
+            }
+            emptyMsg.style.display = 'none';
+
+            tbody.innerHTML = filteredData.map(row => `
+                <tr>
+                    <td>${row.empNo}</td>
+                    <td><input type="text" value="${row.name}" onchange="updateField('${row.id}', 'name', this.value)" style="width: 100%;"></td>
+                    <td><select onchange="updateField('${row.id}', 'dept', this.value)" style="width: 100%;"><option value="${row.dept}" selected>${row.dept}</option></select></td>
+                    <td><select onchange="updateField('${row.id}', 'position', this.value)" style="width: 100%;"><option value="${row.position}" selected>${row.position}</option></select></td>
+                    <td><select onchange="updateField('${row.id}', 'level', this.value)" style="width: 100%;"><option value="${row.level}" selected>${row.level || '未設定'}</option><option value="N">N</option><option value="N1">N1</option><option value="N2">N2</option><option value="N3">N3</option><option value="N4">N4</option></select></td>
+                    <td style="text-align: center;"><div class="mark-circle ${row.marked ? 'marked' : ''}" onclick="toggleMark('${row.id}')"></div></td>
+                    <td>${row.startDate || ''}</td>
+                    <td>${row.seniority || ''}</td>
+                    <td><input type="date" value="${row.changeDate || ''}" onchange="updateField('${row.id}', 'changeDate', this.value)" style="width: 100%;"></td>
+                    <td><select onchange="updateField('${row.id}', 'reportType', this.value)" style="width: 100%;"><option value="${row.reportType || ''}" selected>${row.reportType || '未設定'}</option><option value="讀書報告">讀書報告</option><option value="案例分析">案例分析</option><option value="個案報告">個案報告</option><option value="專案">專案</option></select></td>
+                    <td><input type="date" value="${row.birthday || ''}" onchange="updateField('${row.id}', 'birthday', this.value)" style="width: 100%;"></td>
+                    <td><textarea onchange="updateField('${row.id}', 'remarks', this.value)" style="width: 100%;">${row.remarks || ''}</textarea></td>
+                    <td><button class="btn btn-danger btn-inline" onclick="deleteRow('${row.id}')">刪除</button></td>
+                </tr>
+            `).join('');
+        }
+
+        function updateField(id, field, value) {
+            const row = allData.find(d => d.id === id);
+            if (row) {
+                row[field] = value;
+                saveToFirebase();
+            }
+        }
+
+        function toggleMark(id) {
+            const row = allData.find(d => d.id === id);
+            if (row) {
+                row.marked = !row.marked;
+                saveToFirebase();
+                renderTable();
+            }
+        }
+
+        function deleteRow(id) {
+            const row = allData.find(d => d.id === id);
+            if (row) {
+                row.deleted = true;
+                saveToFirebase();
+                filterData();
+                updateStats();
+            }
+        }
+
+        function addRow() {
+            const newId = Date.now().toString();
+            allData.push({
+                id: newId,
+                empNo: '',
+                name: '新增人員',
+                dept: '',
+                position: '',
+                level: '',
+                startDate: '',
+                seniority: '',
+                changeDate: '',
+                reportType: '',
+                birthday: '',
+                marked: false,
+                remarks: '',
+                deleted: false
+            });
+            saveToFirebase();
+            populateSelects();
+            filterData();
+        }
+
+        function sortTable() {
+            filteredData.sort((a, b) => a.empNo.localeCompare(b.empNo, 'zh-TW'));
+            renderTable();
+        }
+
+        function exportToCSV() {
+            let csv = '編號,姓名,部門,職稱,職級,標記,到職日期,年資,異動日期,報告類型,生日,備註\n';
+            filteredData.forEach(row => {
+                csv += `"${row.empNo}","${row.name}","${row.dept}","${row.position}","${row.level}","${row.marked ? '●' : ''}","${row.startDate}","${row.seniority}","${row.changeDate}","${row.reportType}","${row.birthday}","${row.remarks}"\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `護理部_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+        }
+
+        function showStats() {
+            const levels = {};
+            ['N', 'N1', 'N2', 'N3', 'N4'].forEach(l => {
+                levels[l] = allData.filter(d => d.level === l && !d.deleted).length;
+            });
+            const depts = {};
+            [...new Set(allData.filter(d => !d.deleted).map(d => d.dept))].forEach(dept => {
+                if (dept) depts[dept] = allData.filter(d => d.dept === dept && !d.deleted).length;
+            });
+
+            const modal = document.createElement('div');
+            modal.className = 'modal';
+            const content = document.createElement('div');
+            content.className = 'modal-content';
+
+            let html = `<h2>📊 統計分析</h2>
+                <div class="tab-buttons">
+                    <button class="tab-btn active" onclick="switchTab(event, 'level')">職級</button>
+                    <button class="tab-btn" onclick="switchTab(event, 'dept')">部門</button>
+                </div>`;
+
+            html += `<div id="tab-level" class="tab-content active"><h3>職級分佈</h3>`;
+            Object.entries(levels).forEach(([level, count]) => {
+                html += `<div class="stats-row"><span class="stats-label">${level}</span><span class="stats-value">${count}人</span></div>`;
+            });
+            html += `</div>`;
+
+            html += `<div id="tab-dept" class="tab-content"><h3>部門分佈</h3>`;
+            Object.entries(depts).forEach(([dept, count]) => {
+                html += `<div class="stats-row"><span class="stats-label">${dept}</span><span class="stats-value">${count}人</span></div>`;
+            });
+            html += `</div>`;
+
+            html += `<button class="modal-close" onclick="this.parentElement.parentElement.remove();">關閉</button>`;
+
+            content.innerHTML = html;
+            modal.appendChild(content);
+            document.body.appendChild(modal);
+        }
+
+        function switchTab(e, tab) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            e.target.classList.add('active');
+            document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+            document.getElementById('tab-' + tab).classList.add('active');
+        }
+
+        // 初始化
+        window.addEventListener('load', initFirebase);
+    </script>
+</body>
+</html>
