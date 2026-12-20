@@ -295,11 +295,21 @@ function saveToLocal() {
 }
 
 function download() {
-    const csv = [['編號','姓名','部門','職稱','職級','到職日期','年資'].join(','), ...filteredData.map(x => [x.empNo, x.name, x.dept, x.position, x.level, formatROC(x.startDate), x.seniority].join(','))].join('\n');
-    const a = document.createElement('a');
-    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
-    a.download = '護理人員.csv';
-    a.click();
+    const headers = ['編號','姓名','部門','職稱','職級','到職日期','年資'];
+    const rows = filteredData.map(x => [x.empNo, x.name, x.dept, x.position, x.level, formatROC(x.startDate), x.seniority]);
+    
+    // 添加 UTF-8 BOM
+    const BOM = '\uFEFF';
+    const csv = BOM + [headers, ...rows].map(row => 
+        row.map(cell => `"${String(cell || '').replace(/"/g, '""')}"`).join(',')
+    ).join('\n');
+    
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', '護理人員.csv');
+    link.click();
 }
 
 function addRow() {
