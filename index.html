@@ -97,6 +97,7 @@
                 <button class="btn btn-warning" id="saveBtn" onclick="saveToLocal()">💾 存檔</button>
                 <button class="btn btn-success" onclick="download()">📥 匯出CSV</button>
                 <button class="btn btn-primary" onclick="addRow()">➕ 新增</button>
+                <button class="btn btn-primary" onclick="recalcSeniority()">🔄 重算年資</button>
             </div>
         </div>
 
@@ -144,6 +145,47 @@ const DEFAULT_DATA = [{"empNo": "11816", "name": "陳英松", "dept": "心導管
 let allData = [...DEFAULT_DATA], filteredData = [];
 let levelChart, seniorityChart;
 let saveTimeout = null;
+
+function rocToAD(rocDate) {
+    if(!rocDate) return null;
+    const parts = rocDate.split('/');
+    if(parts.length !== 3) return null;
+    const rocYear = parseInt(parts[0]);
+    const month = parseInt(parts[1]);
+    const day = parseInt(parts[2]);
+    if(isNaN(rocYear) || isNaN(month) || isNaN(day)) return null;
+    const adYear = rocYear + 1911;
+    return new Date(adYear, month - 1, day);
+}
+
+function calculateSeniority(startDate) {
+    if(!startDate) return '';
+    const start = rocToAD(startDate);
+    if(!start) return '';
+    const today = new Date();
+    const years = today.getFullYear() - start.getFullYear();
+    const monthDiff = today.getMonth() - start.getMonth();
+    const dayDiff = today.getDate() - start.getDate();
+    
+    let actualYears = years;
+    if(monthDiff < 0 || (monthDiff === 0 && dayDiff < 0)) {
+        actualYears = years - 1;
+    }
+    return Math.max(0, actualYears).toString();
+}
+
+function recalcSeniority() {
+    allData.forEach(x => {
+        if(x.startDate && !x.deleted) {
+            x.seniority = calculateSeniority(x.startDate);
+        }
+    });
+    filter();
+    stats();
+    analysisStats();
+    autoSave();
+    alert('✅ 年資已重新計算！');
+}
 
 function switchTab(tab) {
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
@@ -298,7 +340,6 @@ function download() {
     const headers = ['編號','姓名','部門','職稱','職級','到職日期','年資'];
     const rows = filteredData.map(x => [x.empNo, x.name, x.dept, x.position, x.level, formatROC(x.startDate), x.seniority]);
     
-    // 添加 UTF-8 BOM
     const BOM = '\uFEFF';
     const csv = BOM + [headers, ...rows].map(row => 
         row.map(cell => `"${String(cell || '').replace(/"/g, '""')}"`).join(',')
