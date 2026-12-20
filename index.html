@@ -31,12 +31,12 @@
         thead { background: #667eea; color: white; position: sticky; top: 0; }
         th, td { padding: 5px; text-align: left; border: 1px solid #ddd; }
         
-        /* 列寬調整 */
         .col-empno { width: 60px; }
         .col-name { width: 60px; }
         .col-dept { width: 70px; }
         .col-pos { width: 70px; }
         .col-level { width: 100px; }
+        .col-mark { width: 30px; text-align: center; }
         .col-roc { width: 75px; }
         .col-seniority { width: 50px; }
         .col-changedate { width: 55px; }
@@ -49,6 +49,10 @@
         .btn-primary { background: #667eea; color: white; }
         .btn-success { background: #28a745; color: white; }
         .btn-danger { background: #dc3545; color: white; }
+        .btn-warning { background: #ffc107; color: #333; }
+        .circle-mark { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #ddd; cursor: pointer; display: inline-block; transition: all 0.3s; }
+        .circle-mark.marked { background: #dc3545; border-color: #dc3545; }
+        .circle-mark.unmarked { background: white; border-color: #ccc; }
         .chart-container { background: white; border-radius: 8px; padding: 10px; margin-bottom: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-height: 250px; }
         .charts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
         .analysis-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 15px; }
@@ -65,7 +69,7 @@
     </style>
 </head>
 <body>
-<div class="sync-status">✅ 本地完成</div>
+<div class="sync-status" id="syncStatus">✅ 本地完成</div>
 <div class="container">
     <div class="header"><h1>🏥 護理人員進階職級查詢系統</h1></div>
     
@@ -90,6 +94,7 @@
                 <div class="filter"><label>搜尋</label><input type="text" id="search" placeholder="編號/姓名" oninput="filter()"></div>
             </div>
             <div>
+                <button class="btn btn-warning" id="saveBtn" onclick="saveToLocal()">💾 存檔</button>
                 <button class="btn btn-success" onclick="download()">📥 匯出CSV</button>
                 <button class="btn btn-primary" onclick="addRow()">➕ 新增</button>
             </div>
@@ -104,6 +109,7 @@
                         <th class="col-dept">部門</th>
                         <th class="col-pos">職稱</th>
                         <th class="col-level">進階</th>
+                        <th class="col-mark">🔵</th>
                         <th class="col-roc">到職日期</th>
                         <th class="col-seniority">年資</th>
                         <th class="col-changedate">異動日期</th>
@@ -137,6 +143,7 @@ const DEFAULT_DATA = [{"empNo": "11816", "name": "陳英松", "dept": "心導管
 
 let allData = [...DEFAULT_DATA], filteredData = [];
 let levelChart, seniorityChart;
+let saveTimeout = null;
 
 function switchTab(tab) {
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
@@ -207,6 +214,15 @@ function initCharts() {
 
 function formatROC(d) { return d ? `民國${d}` : ''; }
 
+function toggleMark(i) {
+    const idx = allData.indexOf(filteredData[i]);
+    if(idx >= 0) {
+        allData[idx].marked = !allData[idx].marked;
+        render();
+        autoSave();
+    }
+}
+
 function render() {
     const html = filteredData.map((x, i) => `
         <tr ${x.deleted ? 'class="deleted"' : ''}>
@@ -215,6 +231,7 @@ function render() {
             <td class="col-dept"><input type="text" value="${x.dept}" onchange="update(${i}, 'dept', this.value);"></td>
             <td class="col-pos"><input type="text" value="${x.position}" onchange="update(${i}, 'position', this.value);"></td>
             <td class="col-level"><select onchange="update(${i}, 'level', this.value);"><option value="N0" ${x.level=='N0'?'selected':''}>N0</option><option value="N1" ${x.level=='N1'?'selected':''}>N1</option><option value="N2" ${x.level=='N2'?'selected':''}>N2</option><option value="N3" ${x.level=='N3'?'selected':''}>N3</option><option value="N4" ${x.level=='N4'?'selected':''}>N4</option></select></td>
+            <td class="col-mark"><div class="circle-mark ${x.marked ? 'marked' : 'unmarked'}" onclick="toggleMark(${i})"></div></td>
             <td class="col-roc">${formatROC(x.startDate)}</td>
             <td class="col-seniority">${x.seniority}</td>
             <td class="col-changedate"><input type="text" value="${x.changeDate||''}" onchange="update(${i}, 'changeDate', this.value);"></td>
@@ -228,12 +245,21 @@ function render() {
 
 function update(i, field, val) {
     const idx = allData.indexOf(filteredData[i]);
-    if(idx >= 0) { allData[idx][field] = val; }
+    if(idx >= 0) { 
+        allData[idx][field] = val;
+        autoSave();
+    }
 }
 
 function del(i) {
     const idx = allData.indexOf(filteredData[i]);
-    if(idx >= 0) { allData[idx].deleted = !allData[idx].deleted; render(); stats(); analysisStats(); }
+    if(idx >= 0) { 
+        allData[idx].deleted = !allData[idx].deleted; 
+        render(); 
+        stats(); 
+        analysisStats();
+        autoSave();
+    }
 }
 
 function filter() {
@@ -243,6 +269,29 @@ function filter() {
     const s = document.getElementById('search').value.toLowerCase();
     filteredData = allData.filter(x => !x.deleted && (!d || x.dept === d) && (!p || x.position === p) && (!l || x.level === l) && (!s || x.empNo.includes(s) || x.name.includes(s)));
     render();
+}
+
+function autoSave() {
+    clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(() => {
+        localStorage.setItem('nursingData', JSON.stringify(allData));
+        document.getElementById('syncStatus').textContent = '✅ 已自動存檔';
+        setTimeout(() => {
+            document.getElementById('syncStatus').textContent = '✅ 本地完成';
+        }, 2000);
+    }, 1000);
+}
+
+function saveToLocal() {
+    localStorage.setItem('nursingData', JSON.stringify(allData));
+    const btn = document.getElementById('saveBtn');
+    btn.textContent = '✅ 已存檔';
+    btn.style.background = '#28a745';
+    setTimeout(() => {
+        btn.textContent = '💾 存檔';
+        btn.style.background = '#ffc107';
+        btn.style.color = '#333';
+    }, 2000);
 }
 
 function download() {
@@ -256,9 +305,19 @@ function download() {
 function addRow() {
     allData.push({empNo: '', name: '', dept: '', position: '', level: 'N0', startDate: '', seniority: '', changeDate: '', birthday: '', remarks: '', marked: false, deleted: false});
     filter();
+    autoSave();
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+    const savedData = localStorage.getItem('nursingData');
+    if(savedData) {
+        try {
+            allData = JSON.parse(savedData);
+        } catch(e) {
+            console.log('加載存檔失敗，使用預設數據');
+        }
+    }
+    
     const depts = [...new Set(allData.map(x => x.dept))].sort();
     const poss = [...new Set(allData.map(x => x.position))].sort();
     document.getElementById('dept').innerHTML += depts.map(d => `<option value="${d}">${d}</option>`).join('');
